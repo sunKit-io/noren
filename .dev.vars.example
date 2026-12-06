@@ -1,0 +1,4 @@
+UPSTREAM_ORIGIN=https://your-main-store.example.com
+MIS_API_KEY=mbk_00000000-0000-0000-0000-000000000000.example
+# Optional: auto-synced from catalog X-Reseller-Webhook-Key when omitted
+# MIS_WEBHOOK_SECRET=
