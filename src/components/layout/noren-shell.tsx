@@ -14,12 +14,9 @@ import {
   Group,
   Menu,
   Paper,
-  Stack,
-  Text,
   ThemeIcon,
 } from '@mantine/core'
 import { useMounted } from '@mantine/hooks'
-import { formatPrice } from '@misebako/sdk/money'
 import { mailtoHref, type ResellerLocale, type ResellerPublicInfo } from '@misebako/sdk/schemas'
 import { AlertTriangle, CircleUserRound, ClipboardList, LogIn, LogOut, RefreshCw, Settings } from 'lucide-react'
 import { AccountAvatar } from '@misebako/ui/account-avatar'
@@ -43,7 +40,7 @@ import { RegionMenu } from './display-currency'
 
 export type ResellerStoreHeaderInfo = Pick<
   ResellerPublicInfo,
-  'name' | 'notice' | 'domain' | 'supportEmail' | 'socialLinks'
+  'name' | 'notice' | 'domain' | 'supportEmail' | 'socialLinks' | 'hero'
 >
 
 interface NorenAppShellProps {
@@ -63,9 +60,6 @@ export function NorenAppShell({ locale, store, children }: NorenAppShellProps) {
   const storeName = store?.name ?? nav.defaultStoreName
 
   const accountName = session ? personName({ email: session.email, name: session.profile?.customName ?? null }, 'self') : null
-  const walletLine = session && session.walletAvailableMinor !== null
-    ? `${ordT.walletBalanceLabel}: ${formatPrice(BigInt(session.walletAvailableMinor), session.currency, locale)}`
-    : null
   const accountAvatar = session ? (
     session.profile ? (
       <AccountAvatar profile={session.profile} size={28} />
@@ -89,7 +83,7 @@ export function NorenAppShell({ locale, store, children }: NorenAppShellProps) {
           {session.email[0]?.toUpperCase() ?? 'U'}
         </Avatar>
       )}
-      {accountName && <PersonName name={accountName} fw={600} notes={[walletLine]} />}
+      {accountName && <PersonName name={accountName} fw={600} />}
     </Group>
   ) : null
 
@@ -133,7 +127,7 @@ export function NorenAppShell({ locale, store, children }: NorenAppShellProps) {
                     {session.email[0]?.toUpperCase() ?? 'U'}
                   </Avatar>
                 )}
-                {accountName && <PersonName name={accountName} fw={600} notes={[walletLine]} />}
+                {accountName && <PersonName name={accountName} fw={600} />}
               </Group>
             </Menu.Label>
             <Menu.Divider />
@@ -243,7 +237,8 @@ export function NorenAppShell({ locale, store, children }: NorenAppShellProps) {
       <StoreFooter
         LinkComponent={Link}
         title={storeName}
-        description={footer.description}
+        // The store's own words, as on its home page; the generic line is only for stores without one.
+        description={store?.hero?.description || footer.description}
         supportEmail={store?.supportEmail ? { href: mailtoHref(store.supportEmail), label: store.supportEmail } : null}
         groups={footerGroups}
       />

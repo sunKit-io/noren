@@ -61,6 +61,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         domain: catalog.store.domain,
         supportEmail: catalog.store.supportEmail,
         socialLinks: catalog.store.socialLinks,
+        hero: catalog.store.hero,
       }
     : null
   const baseCurrency = catalog?.store.currency ?? 'USD'

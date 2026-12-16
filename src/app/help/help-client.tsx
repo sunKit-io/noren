@@ -190,10 +190,7 @@ export function HelpClient({
       ) : (
         <Stack gap="xl">
           {filteredArticles.length > 0 && (
-            <Stack gap="sm">
-              <Title order={2} size="h3">{storeT.articlesSectionHeading}</Title>
-              <HelpArticleCards articles={filteredArticles} locale={locale} />
-            </Stack>
+            <HelpArticleCards articles={filteredArticles} locale={locale} />
           )}
 
           {filteredArticles.length > 0 && faqGroups.length > 0 && <Divider />}
@@ -206,11 +203,12 @@ export function HelpClient({
         </Stack>
       )}
 
+      {/* Like misebako, the contact box appears only when the store gives a way to reach it. */}
+      {(store?.supportEmail || activeSocials.length > 0) && (
       <Paper component="section" aria-labelledby="help-support" withBorder radius="md" p="lg">
         <Stack align="start" gap="xs">
           <Title id="help-support" order={2} size="h3">{t.contactTitle}</Title>
           <Text size="sm" c="dimmed" lh={1.6}>{t.contactHint}</Text>
-          {(store?.supportEmail || activeSocials.length > 0) && (
             <Group gap="md" wrap="wrap">
               {store?.supportEmail && (
                 <Anchor size="sm" fw={500} href={mailtoHref(store.supportEmail)}>
@@ -223,13 +221,12 @@ export function HelpClient({
                 </Anchor>
               ))}
             </Group>
-          )}
         </Stack>
       </Paper>
+      )}
 
       <Group>
         <Anchor component={Link} href="/products">{norenMessages[locale].nav.products}</Anchor>
-        <Anchor component={Link} href="/orders">{t.openOrders}</Anchor>
         <Anchor component={Link} href="/privacy">{norenMessages[locale].nav.privacy}</Anchor>
       </Group>
     </Stack>

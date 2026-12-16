@@ -3,7 +3,6 @@
 import Link from 'next/link'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Alert,
   Anchor,
   Button,
   Group,
@@ -101,8 +100,6 @@ export function ProductDetails({
   const qtyHint = hydrated && inCartCount > 0
     ? (cartRemaining > 0 ? prodT.cartRemaining(cartRemaining, inCartCount) : prodT.cartLimitReached(inCartCount))
     : undefined
-  const unitMinorBig = activeItem.retailUnitMinor !== null ? BigInt(activeItem.retailUnitMinor) : null
-  const lineTotalBig = unitMinorBig !== null && validQty ? unitMinorBig * BigInt(qtyNum) : null
 
   function handleAddToCart() {
     if (!available || configurable || !validQty) return
@@ -138,22 +135,11 @@ export function ProductDetails({
     { label: title },
   ]
 
-  const priceUntilNote = !configurable && !stale && activeItem.priceUntil
-    ? storeT.priceValidUntil(
-        new Intl.DateTimeFormat(locale, { timeStyle: 'short' }).format(new Date(activeItem.priceUntil)),
-      )
-    : undefined
-
   return (
     <>
       <ProductDetailLayout
         LinkComponent={Link}
         breadcrumbs={breadcrumbs}
-        notice={stale ? (
-          <Alert color="orange" variant="light">
-            {prodT.stalePriceNotice}
-          </Alert>
-        ) : null}
         gallery={
           <ProductGallery
             href={productUrl(activeItem)}
@@ -206,7 +192,6 @@ export function ProductDetails({
                   size="xl"
                   fw={700}
                   showSavingsBadge
-                  priceUntilNote={priceUntilNote}
                 />
               ) : (
                 <Text size="md" fw={600}>
@@ -241,13 +226,6 @@ export function ProductDetails({
                       setCartNotice(null)
                     }}
                   />
-
-                  {validQty && qtyNum > 1 && lineTotalBig !== null && (
-                    <Stack gap={2} align="flex-end">
-                      <Text size="xs" c="dimmed">{prodT.total}</Text>
-                      <OfferPriceText minor={lineTotalBig} size="xl" fw={700} align="flex-end" />
-                    </Stack>
-                  )}
                 </Group>
 
                 <Group grow maw={420}>

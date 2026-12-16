@@ -36,7 +36,6 @@ export default async function StorefrontPage({
   return (
     <Stack gap="clamp(var(--mantine-spacing-xl), 4vw, 3rem)">
       <HomeHero
-        locale={locale}
         store={result.catalog.store}
         categories={result.catalog.categories}
       />

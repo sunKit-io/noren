@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { z } from 'zod'
 import { Button, Group, Text } from '@mantine/core'
 import { resellerOriginalRefundResponseSchema, type ResellerLocale, type ResellerOriginalRefundResponse } from '@misebako/sdk/schemas'
+import { startAutoRefresh, type AutoRefreshController } from '@misebako/ui/auto-refresh'
 import { OriginalRefundCard } from '@misebako/ui/original-refund'
 import { localizedNorenError, norenMessages } from '@/i18n'
 
@@ -17,38 +18,47 @@ export function OriginalRefund({ id, locale, status, refresh }: { id: string; lo
   const [retry, setRetry] = useState(0)
   const url = `/api/orders/${encodeURIComponent(id)}/original-refund`
   const text = norenMessages[locale].originalRefund
-  const pending = !!details && ['PENDING', 'APPROVED', 'PROCESSING'].includes(details.state)
 
   useEffect(() => {
     if (busy) return
     const controller = new AbortController()
+    const { signal } = controller
+    let watcher: AutoRefreshController | undefined
     let loading = false
     async function read() {
-      if (loading || document.hidden) return
+      if (loading || document.hidden || navigator.onLine === false || signal.aborted) return
       loading = true
       try {
-        const res = await fetch(url, { signal: controller.signal, cache: 'no-store' })
+        const res = await fetch(url, { signal, cache: 'no-store' })
         if (!res.ok && ![401, 403, 404].includes(res.status)) throw new Error()
         const next = res.ok ? resellerOriginalRefundResponseSchema.parse(await res.json()).details : null
-        if (!controller.signal.aborted) {
-          setReadFailed(false)
-          setDetails(next)
+        if (signal.aborted) return
+        setReadFailed(false)
+        setDetails(next)
+        if (next && ['PENDING', 'APPROVED', 'PROCESSING'].includes(next.state)) {
+          watcher ??= startAutoRefresh({ poll: read, schedule: 15_000 })
+        } else {
+          watcher?.stop()
+          watcher = undefined
         }
       } catch {
-        if (!controller.signal.aborted) setReadFailed(true)
+        if (!signal.aborted) setReadFailed(true)
       } finally {
         loading = false
       }
     }
+    // Pending refunds own a refresh controller. Other states only recheck on resume or explicit changes.
+    const resume = () => { if (!watcher) void read() }
     void read()
-    document.addEventListener('visibilitychange', read)
-    const timer = pending ? window.setInterval(read, 15000) : undefined
+    document.addEventListener('visibilitychange', resume)
+    window.addEventListener('online', resume)
     return () => {
       controller.abort()
-      document.removeEventListener('visibilitychange', read)
-      window.clearInterval(timer)
+      watcher?.stop()
+      document.removeEventListener('visibilitychange', resume)
+      window.removeEventListener('online', resume)
     }
-  }, [url, status, busy, pending, retry])
+  }, [url, status, busy, retry])
 
   if (readFailed) {
     return (

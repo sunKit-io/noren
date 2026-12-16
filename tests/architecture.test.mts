@@ -201,7 +201,7 @@ test('CloudflareKvCacheStore validates payloads, prefixes keys, and swallows KV 
 })
 
 test('AbstractTieredEdgeResource serves L1 fresh hits without touching L2 or upstream', async () => {
-  let currentNow = 20_000
+  const currentNow = 20_000
   const l1 = new MemoryCacheStore<TestRecord>({ now: () => currentNow })
   const fake = createFakeKv()
   const l2 = new CloudflareKvCacheStore<TestRecord>(fake.kv, { prefix: 'res:', validate: isTestRecord })
@@ -231,7 +231,7 @@ test('AbstractTieredEdgeResource serves L1 fresh hits without touching L2 or ups
 })
 
 test('AbstractTieredEdgeResource deduplicates concurrent loads via single-flight inflightSync', async () => {
-  let currentNow = 50_000
+  const currentNow = 50_000
   const fake = createFakeKv()
   const l2 = new CloudflareKvCacheStore<TestRecord>(fake.kv, { prefix: 'res:', validate: isTestRecord })
   let fetchCount = 0

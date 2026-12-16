@@ -18,7 +18,7 @@ export async function GET(
 
   try {
     const result = await client.getBuyerOrder(id, buyerToken)
-    return Response.json(result)
+    return Response.json(result, { headers: { 'Cache-Control': 'private, no-store' } })
   } catch (err) {
     return jsonUpstreamError(err)
   }

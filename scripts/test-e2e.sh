@@ -97,11 +97,10 @@ export OPAQUE_SERVER_KEY="$(cd "$MISEBAKO_DIR" && node --input-type=module -e "i
 export MEDIA_STORAGE="local" MEDIA_LOCAL_DIR="$WORK/media" NEXT_TELEMETRY_DISABLED="1"
 mkdir -p "$MEDIA_LOCAL_DIR"
 
-echo "[noren-e2e] Building @misebako/sdk and @misebako/ui..."
+echo "[noren-e2e] Building shared packages..."
 (
   umask 022
-  pnpm --dir "$ROOT_DIR/sdk" build >/dev/null
-  pnpm --dir "$ROOT_DIR/ui" build >/dev/null
+  pnpm --dir "$ROOT_DIR/packages" build >/dev/null
 )
 
 echo "[noren-e2e] Migrating & seeding isolated database..."

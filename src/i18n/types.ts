@@ -1,4 +1,4 @@
-import type { SharedProfileMessages } from '@misebako/i18n'
+import type { SharedBuyerMessages, SharedNotificationMessages, SharedProfileMessages } from '@misebako/i18n'
 import type { ResellerCheckoutRecord, ResellerOrderState, ResellerOriginalRefundResponse, ResellerShortagePolicy } from '@misebako/sdk/schemas'
 import type { OrderItemDisplayState } from '@misebako/ui/order-status'
 
@@ -67,9 +67,6 @@ export interface NorenMessages {
     revokedOthers: (count: number) => string
     actionError: string
     refresh: string
-    recentOrdersTitle: string
-    recentOrdersHint: string
-    forgetRecentOrders: string
     openOrders: string
     openCart: string
   }
@@ -105,14 +102,6 @@ export interface NorenMessages {
     featured: string
     emptyFeatured: string
     emptyCatalogHint: string
-    heroEyebrow: string
-    heroTitle: string
-    heroHighlight: string
-    heroSubtitle: string
-    heroBullets: Array<{ strong: string; detail: string }>
-    heroBulletsHeading: string
-    heroSecondaryCta: string
-    heroPanelTitle: string
     inStock: string
     stockRemaining: (count: number) => string
     backorder: string
@@ -141,9 +130,7 @@ export interface NorenMessages {
     featuredBadge: string
     updatedOn: (date: string) => string
     relatedGuidesHeading: string
-    articlesSectionHeading: string
     quickFaqHeading: string
-    priceValidUntil: (time: string) => string
   }
   unavailable: {
     suspendedTitle: string
@@ -174,8 +161,6 @@ export interface NorenMessages {
       MANUAL: string
     }
     delivery: { instant: string; manual: string; supplier: string; backorder: string }
-    optionalEmailLabel: string
-    optionalEmailHint: string
     proceedToCheckout: string
     addToCart: string
     addConfiguredToCart: string
@@ -193,7 +178,6 @@ export interface NorenMessages {
     stockAvailable: (count: number) => string
     stockUnlimited: string
     outOfStock: string
-    stalePriceNotice: string
     quotingStatus: string
     quoteDeclined: string
     quoteExpired: string
@@ -268,7 +252,6 @@ export interface NorenMessages {
     clearFilters: string
     contactTitle: string
     contactHint: string
-    openOrders: string
     faqs: HelpFaqItem[]
   }
   about: {
@@ -302,10 +285,27 @@ export interface NorenMessages {
     orderRef: (ref: string) => string
     paid: string
     searchLabel: string
-    searchBothHint: string
+    searchPlaceholder: string
+    clearSearch: string
+    searching: string
+    searchMatches: SharedBuyerMessages['orders']['searchMatches']
+    searchNoMatchTitle: string
+    searchNoMatch: SharedBuyerMessages['orders']['searchNoMatch']
+    autoRefresh: SharedBuyerMessages['orders']['autoRefresh']
+    searchAll: string
     resumeCheckout: string
     resumeCheckoutHint: string
     checkoutOpen: string
+    toPayTab: string
+    moreItems: (count: number) => string
+    showItems: (count: number) => string
+    hideItems: string
+    deliveredOf: (done: number, total: number) => string
+    reorder: string
+    pagination: string
+    page: (current: number, total: number) => string
+    previous: string
+    next: string
     awaitingPayment: string
     checkoutRecordState: Record<ResellerCheckoutRecord['state'], string>
     resellerRefundStatus: Record<NonNullable<ResellerCheckoutRecord['refundStatus']>, string>
@@ -328,12 +328,10 @@ export interface NorenMessages {
     resendIn: (sec: number) => string
     startOver: string
     signedInAs: string
-    walletBalanceLabel: string
     signOut: string
     emptyOrders: string
     emptyOrdersHint: string
     noOrdersMatch: string
-    noOrdersMatchFor: (query: string) => string
     filterLabel: string
     allStatuses: string
     openStatuses: string
@@ -342,11 +340,9 @@ export interface NorenMessages {
     searchOrderHint: string
     searchOrderPlaceholder: string
     searchOrderAction: string
-    clearSearch: string
     itemId: string
     copyOrderId: string
     orderIdCopied: string
-    buyAgain: string
     productLabel: string
     statusColumn: string
     amountColumn: string
@@ -354,6 +350,7 @@ export interface NorenMessages {
     viewOrder: string
     viewOrderFor: (title: string) => string
     statusLabel: Record<OrderItemDisplayState<ResellerOrderState>, string>
+    actionRequired: SharedBuyerMessages['orders']['actionRequired']
     fulfillmentModeLabel: string
     policyLabel: string
     policyValue: Record<ResellerShortagePolicy, string>
@@ -361,7 +358,6 @@ export interface NorenMessages {
     refundUntilLabel: string
     cartLabelTag: string
     accountMaskTag: string
-    pollingLiveLabel: string
     refundApproved: string
     refundNotice: string
     refundDeclinedNotice: string
@@ -377,7 +373,6 @@ export interface NorenMessages {
     totalPaidLabel: string
     createdAtLabel: string
     deliveriesTitle: string
-    deliveriesEmpty: string
     reveal: string
     hide: string
     copyCode: string
@@ -392,7 +387,7 @@ export interface NorenMessages {
     originalTotalLabel: string
     discountLabel: string
     partialRefundedLabel: string
-    needsInputTitle: string
+    refundedItemsLabel: string
     needsInputLabel: string
     needsInputNote: string
     needsInputSubmit: string
@@ -436,6 +431,7 @@ export interface NorenMessages {
     reload: string
   }
   profile: SharedProfileMessages
+  notifications: SharedNotificationMessages
   phone: {
     sectionTitle: string
     verifiedBadge: string
@@ -458,7 +454,6 @@ export interface NorenMessages {
     rebindStep2Desc: string
     callingCodeLabel: string
     phoneNumberLabel: string
-    phoneNumberPlaceholder: string
     codeLabel: string
     sendCode: string
     resendIn: (sec: number) => string

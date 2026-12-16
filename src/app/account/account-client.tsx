@@ -1,16 +1,12 @@
 'use client'
 
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useState } from 'react'
 import {
   ActionIcon,
   Alert,
-  Anchor,
   Badge,
   Button,
-  CopyButton,
-  DataList,
   Divider,
   EmptyState,
   Flex,
@@ -26,8 +22,9 @@ import {
 } from '@mantine/core'
 import { emailLocalPart, personName } from '@misebako/sdk/person-name'
 import { PersonName } from '@misebako/ui/person-name'
-import { formatPrice } from '@misebako/sdk/money'
+import { NotificationSettings } from '@misebako/ui/notification-settings'
 import type {
+  ResellerBuyerNotificationSettingsResponse,
   PublicBotCheck,
   ResellerBuyerDisplayProfile,
   ResellerBuyerProfileResponse,
@@ -41,13 +38,13 @@ import type {
   ResellerPublicInfo,
 } from '@misebako/sdk/schemas'
 import { AccountProfileCard } from '@misebako/ui/account-profile-card'
+import { WalletBalanceCard } from '@misebako/ui/wallet-balance-card'
 import { PhoneVerifyModal } from '@misebako/ui/phone-verify-modal'
-import { Check, Copy, Laptop, LogOut, RefreshCw, Trash2 } from 'lucide-react'
+import { Laptop, LogOut, RefreshCw } from 'lucide-react'
 import { useBuyer } from '@/components/orders/buyer-provider'
 import { OtpSigninCard } from '@/components/orders/otp-signin-card'
 import { useGrantExchange } from '@/components/orders/use-grant-exchange'
 import { localizedNorenError, norenMessages } from '@/i18n'
-import { forgetRecentOrders, readRecentOrders, type RecentOrderEntry } from '@/shared/recent-orders'
 
 class NorenApiError extends Error {
   readonly code: string
@@ -105,10 +102,10 @@ export function AccountClient({
   const [revokeAllOpen, setRevokeAllOpen] = useState(false)
   const [revokeAllError, setRevokeAllError] = useState<string | null>(null)
   const [phoneModalMode, setPhoneModalMode] = useState<'bind' | 'rebind' | null>(null)
-  const [verifyEmailPurpose, setVerifyEmailPurpose] = useState<'profile' | 'phone' | null>(null)
+  const [verifyEmailPurpose, setVerifyEmailPurpose] = useState<'profile' | 'phone' | 'notifications' | null>(null)
   const [profileOverride, setProfileOverride] = useState<ResellerBuyerDisplayProfile | null>(null)
-  const [recentOrders, setRecentOrders] = useState<RecentOrderEntry[]>([])
 
+  const verificationCopy = norenMessages[locale][verifyEmailPurpose ?? 'profile']
   const displayProfile = profileOverride ?? session?.profile ?? null
   const phoneVerified = Boolean(session?.phone?.verified)
   const phoneMask = session?.phone?.mask ?? null
@@ -117,10 +114,6 @@ export function AccountClient({
   useEffect(() => {
     setProfileOverride(null)
   }, [session?.email, session?.profile?.customName, session?.profile?.label])
-
-  useEffect(() => {
-    setRecentOrders(readRecentOrders())
-  }, [session?.email])
 
   const formatDate = (iso: string) => (
     <time dateTime={iso} suppressHydrationWarning>
@@ -273,18 +266,10 @@ export function AccountClient({
           )}
 
           {session.walletAvailableMinor !== null && (
-            <Paper component="article" withBorder radius="md" p={{ base: 'md', sm: 'lg' }}>
-              <Stack gap="xs">
-                <Group justify="space-between" gap="sm">
-                  <Text size="sm" fw={500}>{t.walletBalanceLabel}</Text>
-                  <Badge variant="default" size="sm">{session.currency}</Badge>
-                </Group>
-                <Text fz="h2" fw={700} lh={1.2}>
-                  {formatPrice(BigInt(session.walletAvailableMinor), session.currency, locale)}
-                </Text>
-                <Text size="xs" c="dimmed">{t.walletManageHint}</Text>
-              </Stack>
-            </Paper>
+            <WalletBalanceCard currency={session.currency} available={session.walletAvailableMinor} locale={locale}
+              labels={{ balance: t.walletBalanceLabel, available: t.walletBalanceLabel, held: '' }}>
+              <Text size="xs" c="dimmed">{t.walletManageHint}</Text>
+            </WalletBalanceCard>
           )}
 
           <AccountProfileCard
@@ -303,6 +288,14 @@ export function AccountClient({
               onRequestEmailVerify: () => setVerifyEmailPurpose('phone'),
               onAction: () => setPhoneModalMode(phoneVerified ? 'rebind' : 'bind'),
             } : null}
+          />
+
+          <BuyerNotifications
+            key={session.email}
+            session={session}
+            locale={locale}
+            disabled={busy}
+            onVerify={() => setVerifyEmailPurpose('notifications')}
           />
 
           <Group gap="sm" mt="xs">
@@ -441,23 +434,6 @@ export function AccountClient({
             </Stack>
           </Paper>
 
-          {recentOrders.length > 0 && (
-            <RecentOrdersCard
-              title={t.recentOrdersTitle}
-              hint={t.recentOrdersHint}
-              forgetLabel={t.forgetRecentOrders}
-              cancelLabel={norenMessages[locale].region.back}
-              copyLabel={ordT.copyOrderId}
-              copiedLabel={ordT.orderIdCopied}
-              entries={recentOrders}
-              locale={locale}
-              onForget={() => {
-                forgetRecentOrders()
-                setRecentOrders([])
-              }}
-            />
-          )}
-
           <PhoneVerifyModal
             opened={phoneModalMode !== null}
             mode={phoneModalMode ?? 'bind'}
@@ -489,7 +465,7 @@ export function AccountClient({
           <Modal
             opened={verifyEmailPurpose !== null}
             onClose={() => setVerifyEmailPurpose(null)}
-            title={verifyEmailPurpose === 'profile' ? profileCopy.verifyEmailTitle : pCopy.verifyEmailTitle}
+            title={verificationCopy.verifyEmailTitle}
             centered
             closeButtonProps={{ 'aria-label': norenMessages[locale].nav.close }}
           >
@@ -498,7 +474,7 @@ export function AccountClient({
               store={store}
               embedded
               title=""
-              subtitle={verifyEmailPurpose === 'profile' ? profileCopy.verifyEmailSubtitle : pCopy.verifyEmailSubtitle}
+              subtitle={verificationCopy.verifyEmailSubtitle}
               onVerified={() => {
                 const purpose = verifyEmailPurpose
                 setVerifyEmailPurpose(null)
@@ -539,100 +515,71 @@ export function AccountClient({
   )
 }
 
-function RecentOrdersCard({
-  title,
-  hint,
-  forgetLabel,
-  cancelLabel,
-  copyLabel,
-  copiedLabel,
-  entries,
-  locale,
-  onForget,
-}: {
-  title: string
-  hint: string
-  forgetLabel: string
-  cancelLabel: string
-  copyLabel: string
-  copiedLabel: string
-  entries: RecentOrderEntry[]
+const notificationUrl = '/api/auth/notifications'
+
+function BuyerNotifications({ session, locale, disabled, onVerify }: {
+  session: ResellerBuyerProfileResponse
   locale: ResellerLocale
-  onForget: () => void
+  disabled: boolean
+  onVerify: () => void
 }) {
-  const [confirmForget, setConfirmForget] = useState(false)
+  const { refresh } = useBuyer()
+  const labels = norenMessages[locale].notifications
+  const [settings, setSettings] = useState<ResellerBuyerNotificationSettingsResponse | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [retry, setRetry] = useState(0)
+
+  useEffect(() => {
+    if (!session.mailboxVerified) return
+    const controller = new AbortController()
+    const { signal } = controller
+    fetchNorenJson<ResellerBuyerNotificationSettingsResponse>(notificationUrl, { signal })
+      .then(data => {
+        if (data.email !== session.email) throw new Error('session_changed')
+        if (!signal.aborted) setSettings(data)
+      })
+      .catch(() => { if (!signal.aborted) setFailed(true) })
+    return () => controller.abort()
+  }, [session.email, session.mailboxVerified, retry])
 
   return (
-    <Paper withBorder radius="md" p="lg">
-      <Stack gap="sm">
-        <Group justify="space-between" align="flex-start" wrap="wrap" gap="xs">
-          <Stack gap={2}>
-            <Title order={2} size="h4">{title}</Title>
-            <Text size="xs" c="dimmed">{hint}</Text>
-          </Stack>
-          {confirmForget ? (
-            <Group gap="xs">
-              <Button size="xs" variant="default" onClick={() => setConfirmForget(false)}>
-                {cancelLabel}
-              </Button>
-              <Button
-                size="xs"
-                color="red"
-                onClick={() => {
-                  setConfirmForget(false)
-                  onForget()
-                }}
-              >
-                {forgetLabel}
-              </Button>
-            </Group>
-          ) : (
-            <Button
-              size="xs"
-              variant="subtle"
-              color="red"
-              leftSection={<Trash2 size={14} aria-hidden />}
-              onClick={() => setConfirmForget(true)}
-            >
-              {forgetLabel}
-            </Button>
-          )}
-        </Group>
-
-        <DataList withDivider>
-          {entries.map(entry => (
-            <DataList.Item key={entry.id}>
-              <DataList.ItemLabel>
-                <Anchor component={Link} href={`/orders/${encodeURIComponent(entry.id)}`} size="sm" fw={600}>
-                  {entry.id}
-                </Anchor>
-                <Text size="xs" c="dimmed">
-                  <time dateTime={entry.createdAt} suppressHydrationWarning>
-                    {new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(
-                      new Date(entry.createdAt),
-                    )}
-                  </time>
-                </Text>
-              </DataList.ItemLabel>
-              <DataList.ItemValue>
-                <CopyButton value={entry.id}>
-                  {({ copied, copy }) => (
-                    <Button
-                      size="xs"
-                      variant={copied ? 'filled' : 'default'}
-                      color={copied ? 'teal' : undefined}
-                      leftSection={copied ? <Check size={13} aria-hidden /> : <Copy size={13} aria-hidden />}
-                      onClick={copy}
-                    >
-                      {copied ? copiedLabel : copyLabel}
-                    </Button>
-                  )}
-                </CopyButton>
-              </DataList.ItemValue>
-            </DataList.Item>
-          ))}
-        </DataList>
+    <Stack component="section" gap="md" aria-labelledby="buyer-notifications">
+      <Stack gap={2}>
+        <Title id="buyer-notifications" order={2} size="h4">{labels.title}</Title>
+        <Text size="sm" c="dimmed">{labels.subtitle}</Text>
       </Stack>
-    </Paper>
+      {session.mailboxVerified && !settings ? (
+        failed ? (
+          <Alert role="alert" color="red">
+            <Group justify="space-between" gap="xs">
+              <Text size="sm">{labels.loadFailed}</Text>
+              <Button size="xs" variant="default" onClick={() => {
+                setFailed(false)
+                setRetry(attempt => attempt + 1)
+              }}>{labels.retry}</Button>
+            </Group>
+          </Alert>
+        ) : <Loader size="sm" role="status" aria-label={norenMessages[locale].nav.loadingPage} />
+      ) : (
+        <NotificationSettings
+          labels={labels}
+          email={session.email}
+          mailEnabled={settings?.mailEnabled ?? true}
+          preferences={settings?.preferences ?? {}}
+          disabled={disabled}
+          requireEmailVerification={!session.mailboxVerified}
+          onRequestEmailVerify={onVerify}
+          onChange={async (key, enabled) => {
+            const result = await fetchNorenJson<ResellerBuyerNotificationSettingsResponse>(notificationUrl, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ key, enabled }),
+            })
+            if (!session.hasMainAccount) void refresh()
+            return result.preferences
+          }}
+        />
+      )}
+    </Stack>
   )
 }

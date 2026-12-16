@@ -1,8 +1,15 @@
+import { dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { cloudflare } from '@cloudflare/vite-plugin'
 import { defineConfig } from 'vite'
 import vinext from 'vinext'
 
+// Linked workspace packages live outside Noren. Allow their compiled files during local SSR.
+const sharedDist = ['@misebako/ui', '@misebako/sdk', '@misebako/i18n']
+  .map(pkg => dirname(fileURLToPath(import.meta.resolve(pkg))))
+
 export default defineConfig({
+  server: { fs: { allow: ['.', ...sharedDist] } },
   resolve: {
     dedupe: ['react', 'react-dom', '@mantine/core', '@mantine/hooks'],
   },

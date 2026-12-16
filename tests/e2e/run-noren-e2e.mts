@@ -47,6 +47,59 @@ async function assertNoUiDefects(page: Page, label: string, checkWhiteLabel = tr
   }
 }
 
+async function checkNotifications(page: Page) {
+  const db = database()
+  // 5a. Email OTP sign-in on Noren /account works for non-strong-credential emails + verify zh-CN session copy
+  await page.context().addCookies([{ name: 'noren_locale', value: 'zh-CN', url: NOREN }])
+  await page.goto(`${NOREN}/account`, { waitUntil: 'load' })
+  const otpGuestEmail = 'guest-otp@noren-e2e.test'
+  await page.locator('input[type="email"]').first().fill(otpGuestEmail)
+  await page.locator('form button[type="submit"]').first().click()
+
+  const otpBoxes = page.locator('input[inputmode="numeric"], input[autocomplete="one-time-code"]')
+  await otpBoxes.first().waitFor({ state: 'visible', timeout: 15000 })
+
+  let otpSlot: { grantDigest: string | null } | null = null
+  for (let i = 0; i < 30; i++) {
+    otpSlot = await db.resellerBuyerSession.findFirst({
+      where: { resellerId: creds.resellerStore.id, email: otpGuestEmail, tokenDigest: { startsWith: 'otp:' } },
+      orderBy: { createdAt: 'desc' },
+    })
+    if (otpSlot?.grantDigest?.startsWith('pending:')) break
+    await page.waitForTimeout(300)
+  }
+  assert.ok(otpSlot?.grantDigest?.startsWith('pending:'), 'Expected pending OTP slot in ResellerBuyerSession')
+  const mailRow = await db.mailMessage.findUniqueOrThrow({ where: { id: otpSlot.grantDigest.slice('pending:'.length) } })
+  const otpMail = readEnvelope(mailRow)
+  for (const leaked of ['MainStore SecretBrand', '主站保密品牌', 'Misebako', '米箱', '主站', '履约支持', 'powered by']) {
+    assert.ok(!otpMail.text.includes(leaked) && !otpMail.subject.includes(leaked), `OTP email leaked "${leaked}"`)
+  }
+  const otpCode = otpMail.text.match(/\b(\d{6})\b/)?.[1]
+  assert.ok(otpCode, 'Expected 6-digit OTP code in MailMessage')
+
+  for (let i = 0; i < 6; i++) await otpBoxes.nth(i).fill(otpCode![i]!)
+  await page.getByRole('button', { name: '否', exact: true }).click()
+  await page.getByText(otpGuestEmail).first().waitFor({ state: 'visible', timeout: 15000 })
+
+  const updates = page.getByRole('switch', { name: '订单更新' })
+  await updates.waitFor()
+  assert.equal(await updates.isChecked(), true)
+  assert.equal(await page.locator('#buyer-notifications').innerText(), '通知')
+  const saved = () => page.waitForResponse(response =>
+    response.url().endsWith('/api/auth/notifications') && response.request().method() === 'POST' && response.ok())
+  const toggle = () => page.locator('label').filter({ has: updates }).click()
+  await Promise.all([saved(), toggle()])
+  await page.reload()
+  await updates.waitFor()
+  assert.equal(await updates.isChecked(), false)
+  await Promise.all([saved(), toggle()])
+  await Promise.all([saved(), page.getByRole('button', { name: '撤销', exact: true }).click()])
+  assert.equal(await updates.isChecked(), false)
+  await Promise.all([saved(), toggle()])
+  console.log('[PASS] Notification preferences persist and support undo')
+  return otpGuestEmail
+}
+
 async function checkNavigationProgress(page: Page) {
   const aboutPayload = (url: URL) => url.pathname === '/about' && url.searchParams.has('_rsc')
   const gate = Promise.withResolvers<void>()
@@ -307,6 +360,12 @@ async function main() {
     })
 
     const selectedCase = process.env.NOREN_E2E_CASE
+    if (selectedCase === 'notifications') {
+      await checkNotifications(page)
+      assert.deepEqual(pageErrors, [])
+      assert.deepEqual(consoleErrors, [])
+      return
+    }
     if (!selectedCase || selectedCase === 'pending-checkout') await checkGuestCheckoutRecovery(browser)
     if (selectedCase === 'pending-checkout') return
     if (!selectedCase || selectedCase === 'cart-checkout') await checkCartCheckout(browser)
@@ -393,36 +452,7 @@ async function main() {
     assert.ok((await page.locator('main').innerText()).includes('$36.00'), 'Studio Pass should show $36.00 markup on Noren')
     console.log('[PASS] Retail markup prices ($36.00 & $60.00 MANUAL) verified')
 
-    // 5a. Email OTP sign-in on Noren /account works for non-strong-credential emails + verify zh-CN session copy
-    await ctx.addCookies([{ name: 'noren_locale', value: 'zh-CN', url: NOREN }])
-    await page.goto(`${NOREN}/account`, { waitUntil: 'load' })
-    const otpGuestEmail = 'guest-otp@noren-e2e.test'
-    await page.locator('input[type="email"]').first().fill(otpGuestEmail)
-    await page.locator('form button[type="submit"]').first().click()
-
-    const otpBoxes = page.locator('input[inputmode="numeric"], input[autocomplete="one-time-code"]')
-    await otpBoxes.first().waitFor({ state: 'visible', timeout: 15000 })
-
-    let otpSlot: { grantDigest: string | null } | null = null
-    for (let i = 0; i < 30; i++) {
-      otpSlot = await db.resellerBuyerSession.findFirst({
-        where: { resellerId: creds.resellerStore.id, email: otpGuestEmail, tokenDigest: { startsWith: 'otp:' } },
-        orderBy: { createdAt: 'desc' },
-      })
-      if (otpSlot?.grantDigest?.startsWith('pending:')) break
-      await page.waitForTimeout(300)
-    }
-    assert.ok(otpSlot?.grantDigest?.startsWith('pending:'), 'Expected pending OTP slot in ResellerBuyerSession')
-    const mailRow = await db.mailMessage.findUniqueOrThrow({ where: { id: otpSlot.grantDigest.slice('pending:'.length) } })
-    const otpMail = readEnvelope(mailRow)
-    for (const leaked of ['MainStore SecretBrand', '主站保密品牌', 'Misebako', '米箱', '主站', '履约支持', 'powered by']) {
-      assert.ok(!otpMail.text.includes(leaked) && !otpMail.subject.includes(leaked), `OTP email leaked "${leaked}"`)
-    }
-    const otpCode = otpMail.text.match(/\b(\d{6})\b/)?.[1]
-    assert.ok(otpCode, 'Expected 6-digit OTP code in MailMessage')
-
-    for (let i = 0; i < 6; i++) await otpBoxes.nth(i).fill(otpCode![i]!)
-    await page.getByText(otpGuestEmail).first().waitFor({ state: 'visible', timeout: 15000 })
+    const otpGuestEmail = await checkNotifications(page)
 
     const zhAccountText = await page.locator('main').innerText()
     assert.ok(zhAccountText.includes(otpGuestEmail), 'Signed-in email must be displayed on /account')

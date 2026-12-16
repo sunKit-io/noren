@@ -270,7 +270,7 @@ export function ProductDirectory({
             </Button>
           ) : (
             <Button component={Link} href="/help" variant="default">
-              {t.heroSecondaryCta}
+              {msgs.nav.help}
             </Button>
           )}
         />

@@ -2,10 +2,11 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import {
   Alert,
   Anchor,
+  Badge,
   Button,
   Code,
   Collapse,
@@ -25,17 +26,21 @@ import type {
   ResellerOrderDetailResponse,
   ResellerOrderMutationResponse,
   ResellerPublicInfo,
+  ResellerRefundOptionsResponse,
 } from '@misebako/sdk/schemas'
 import { DeliveryCodeList } from '@misebako/ui/delivery-codes'
+import { ItemRefundPicker, maskRefundItemHint } from '@misebako/ui/item-refund'
+import { useOptionalMisebakoMessages } from '@misebako/ui/messages'
 import { LocalTime } from '@misebako/ui/local-time'
-import { isAwaitingInput, NeedsInputForm, OrderActionConfirm, orderItemDisplayState } from '@misebako/ui/order-status'
+import { AutoRefreshToggle, editingField, useAutoRefresh } from '@misebako/ui/auto-refresh'
+import { isAwaitingInput, NeedsInputForm, OrderActionConfirm, orderItemDisplayState, orderRequiredAction } from '@misebako/ui/order-status'
+import { OrderActionPanel, useBuyerActionClock } from '@misebako/ui/order-action'
 import { orderStateTone, StatusBadge } from '@misebako/ui/status-badge'
-import { ArrowLeft, Check, ChevronDown, Copy, KeyRound, ShoppingCart, Wallet } from 'lucide-react'
+import { ArrowLeft, Check, ChevronDown, Copy, KeyRound, ShoppingCart } from 'lucide-react'
 import { OtpSigninCard } from '@/components/orders/otp-signin-card'
 import { OriginalRefund } from '@/components/orders/original-refund'
 import { useGrantExchange } from '@/components/orders/use-grant-exchange'
 import { useLocalizedNorenError, useNorenMessages } from '@/i18n/context'
-import { orderRef } from '@/shared/order-history'
 import { rememberRecentOrders } from '@/shared/recent-orders'
 
 export function OrderDetailClient({
@@ -72,6 +77,11 @@ export function OrderDetailClient({
   const [actionError, setActionError] = useState<string | null>(null)
   const [revealed, setRevealed] = useState(false)
   const [updateOpen, setUpdateOpen] = useState(false)
+  // Refund options load when the buyer opens the refund panel; `refundOptionsFailed` still lets them refund every item left.
+  const [refundOptions, setRefundOptions] = useState<ResellerRefundOptionsResponse | undefined>()
+  const [refundOptionsFailed, setRefundOptionsFailed] = useState(false)
+  const [refundNotice, setRefundNotice] = useState<string | null>(null)
+  const itemRefundCopy = useOptionalMisebakoMessages()?.itemRefund
 
   useEffect(() => {
     setDetailState(detail)
@@ -81,22 +91,33 @@ export function OrderDetailClient({
     setRevealed(false)
   }, [orderId])
 
-  const refreshOrder = useCallback(async () => {
+  const shownDetail = useRef(detailState)
+  shownDetail.current = detailState
+  // Resolves true when the order changed, so auto refresh starts checking quickly again.
+  const refreshOrder = useCallback(async (signal?: AbortSignal): Promise<boolean> => {
     const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}?locale=${locale}`, {
       method: 'GET',
       cache: 'no-store',
+      signal,
     })
     if (res.status === 401) {
       router.refresh()
-      return
+      return false
     }
-    if (!res.ok) return
+    if (!res.ok) return false
     const next = await res.json().catch(() => null) as ResellerOrderDetailResponse | null
-    if (next) setDetailState(next)
+    if (!next || signal?.aborted) return false
+    const changed = JSON.stringify(next) !== JSON.stringify(shownDetail.current)
+    if (changed) setDetailState(next)
+    return changed
   }, [orderId, locale, router])
 
   const order = detailState?.order
-  const displayState = order ? orderItemDisplayState(order) : null
+  // Re-renders when the verification link expires, so the page never offers a link that no longer works.
+  const now = useBuyerActionClock(order ? [order] : [])
+  const displayState = order ? orderItemDisplayState(order, now) : null
+  // What this buyer must do before the order can go on: send required details or follow the supplier's link.
+  const required = order ? orderRequiredAction(order, now) : undefined
   // A required input always wins; an optional replacement only applies while the order keeps processing.
   // Label and hint come from the supplier plugin, so nothing here knows which supplier or credential it is.
   const optional = order && !isAwaitingInput(order) ? order.inputUpdate : undefined
@@ -113,50 +134,13 @@ export function OrderDetailClient({
     order && (order.status === 'PENDING' || order.status === 'WAITING' || order.refundState === 'REQUESTED'),
   )
 
-  useEffect(() => {
-    if (!shouldPoll) return
-    let active = true
-    let timer: ReturnType<typeof setTimeout> | null = null
-    let attempt = 0
-    const nextDelayMs = () => {
-      if (attempt < 4) return 3000
-      if (attempt < 10) return 5000
-      if (attempt < 18) return 8000
-      return 12000
-    }
-    const schedule = () => {
-      if (!active || (typeof document !== 'undefined' && document.hidden)) return
-      timer = setTimeout(() => {
-        void (async () => {
-          attempt += 1
-          await refreshOrder()
-          schedule()
-        })()
-      }, nextDelayMs())
-    }
-    const onVisibility = () => {
-      if (!active) return
-      if (document.hidden) {
-        if (timer) { clearTimeout(timer); timer = null }
-      } else {
-        attempt = 0
-        if (timer) { clearTimeout(timer); timer = null }
-        void refreshOrder().then(() => schedule())
-      }
-    }
-
-    schedule()
-    if (typeof document !== 'undefined') {
-      document.addEventListener('visibilitychange', onVisibility)
-    }
-    return () => {
-      active = false
-      if (timer) clearTimeout(timer)
-      if (typeof document !== 'undefined') {
-        document.removeEventListener('visibilitychange', onVisibility)
-      }
-    }
-  }, [shouldPoll, refreshOrder])
+  const autoRefresh = useAutoRefresh({
+    storageKey: 'misebako.autoRefresh.orders',
+    active: shouldPoll,
+    // Typing a credential or confirming an action holds checks, so a refresh never resets what is being entered.
+    paused: () => credentialBusy || actionBusy || editingField(),
+    poll: refreshOrder,
+  })
 
   async function handleSubmitCredential(event: FormEvent) {
     event.preventDefault()
@@ -189,7 +173,23 @@ export function OrderDetailClient({
     }
   }
 
-  async function handleConfirmOrderAction() {
+  async function openRefund() {
+    if (!order) return
+    setConfirmAction('refund')
+    setActionError(null)
+    setRefundNotice(null)
+    setRefundOptions(undefined)
+    setRefundOptionsFailed(false)
+    try {
+      const res = await fetch(`/api/orders/${encodeURIComponent(order.id)}/refund-options?locale=${locale}`, { cache: 'no-store' })
+      if (!res.ok) throw new Error(String(res.status))
+      setRefundOptions(await res.json() as ResellerRefundOptionsResponse)
+    } catch {
+      setRefundOptionsFailed(true)
+    }
+  }
+
+  async function handleConfirmOrderAction(items?: number[]) {
     if (!order || !confirmAction || actionBusy) return
     setActionBusy(true)
     setActionError(null)
@@ -197,6 +197,7 @@ export function OrderDetailClient({
     try {
       const res = await fetch(`/api/orders/${encodeURIComponent(order.id)}/${endpoint}?locale=${locale}`, {
         method: 'POST',
+        ...(items && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items }) }),
       })
       const payload = await res.json().catch(() => ({})) as Partial<ResellerOrderMutationResponse> & { code?: string }
       if (!res.ok || !payload.order) {
@@ -209,6 +210,7 @@ export function OrderDetailClient({
         return
       }
       setConfirmAction(null)
+      if (items && itemRefundCopy) setRefundNotice(itemRefundCopy.requested(items.length))
       setDetailState(prev => (prev ? { ...prev, order: payload.order! } : prev))
       await refreshOrder()
     } catch {
@@ -272,6 +274,12 @@ export function OrderDetailClient({
               ),
             }]
           : []),
+        ...(order.refundedItems?.length && itemRefundCopy
+          ? [{
+              label: t.refundedItemsLabel,
+              value: <Text span fw={500}>{itemRefundCopy.progress(order.refundedItems.length, order.quantity)}</Text>,
+            }]
+          : []),
         // The stock policy and its deadline only apply once the order actually waits for stock;
         // showing them earlier reads as "this item is out of stock".
         ...(displayState === 'WAITING' ? [{ label: t.policyLabel, value: t.policyValue[order.policy] }] : []),
@@ -296,23 +304,13 @@ export function OrderDetailClient({
 
   return (
     <Stack gap="lg" maw="54rem">
-      <Group justify="space-between" wrap="wrap">
-        <Anchor component={Link} href="/orders" size="sm" w="fit-content">
-          <Group gap={6}>
-            <ArrowLeft size={15} aria-hidden="true" />
-            {t.title}
-          </Group>
-        </Anchor>
-        {detailState?.walletAvailableMinor !== null && detailState?.walletAvailableMinor !== undefined && (
-          <Group gap="xs">
-            <Wallet size={16} aria-hidden />
-            <Text size="xs" c="dimmed">
-              {t.walletBalanceLabel}:{' '}
-              <strong>{formatPrice(BigInt(detailState.walletAvailableMinor), detailState.currency, locale)}</strong>
-            </Text>
-          </Group>
-        )}
-      </Group>
+      {/* Back opens the My Orders page that holds this order, with the whole order expanded. */}
+      <Anchor component={Link} href={order?.orderId ? `/orders?orderId=${encodeURIComponent(order.orderId)}` : '/orders'} size="sm" w="fit-content">
+        <Group gap={6}>
+          <ArrowLeft size={15} aria-hidden="true" />
+          {t.title}
+        </Group>
+      </Anchor>
 
       {exchanging ? (
         <Stack gap="md">
@@ -326,10 +324,15 @@ export function OrderDetailClient({
         </Stack>
       ) : order && detailState && displayState ? (
         <Stack gap="md">
-          {shouldPoll && !order.needsInput && (
+          {/* Like misebako, only waits with something to explain get a notice; the status itself updates quietly. */}
+          {/* A step waiting on the buyer leads the page. The supplier's link is this buyer's credential, so the
+              shared button opens it with no referrer or opener. */}
+          {required?.type === 'external' && <OrderActionPanel action={required} messages={t.actionRequired} locale={locale} now={now} />}
+          {shouldPoll && !required && (order.refundState === 'REQUESTED' && order.fulfillmentMode === 'REDEEM_CODE'
+            || openOrder && order.external) && (
             <Alert variant="light" role="status" icon={<Loader size={15} />}>
               {order.refundState === 'REQUESTED' && order.fulfillmentMode === 'REDEEM_CODE' ? msgs.errors.refund_code_pending
-                : openOrder && order.external ? msgs.errors.supplier_processing : t.pollingLiveLabel}
+                : msgs.errors.supplier_processing}
             </Alert>
           )}
 
@@ -339,7 +342,14 @@ export function OrderDetailClient({
             </Alert>
           )}
 
-          {actionError && (
+          {refundNotice && order.refundState === 'REQUESTED' && (
+            <Alert color="teal" variant="light" role="status">
+              {refundNotice}
+            </Alert>
+          )}
+
+          {/* While the refund panel is open it shows the error beside its own buttons. */}
+          {actionError && confirmAction !== 'refund' && (
             <Alert color="red" variant="light" role="alert">
               {actionError}
             </Alert>
@@ -351,10 +361,12 @@ export function OrderDetailClient({
               aria-expanded={updateOpen} aria-controls="input-update" disabled={credentialBusy}
               onClick={() => setUpdateOpen(value => !value)}>
               {t.needsInputUpdate(optional?.label)}
+              <Badge component="span" size="xs" variant="light" color="gray" ml={6}>{t.actionRequired.optional}</Badge>
             </Button>
           )}
           {renew && (
             <Collapse expanded={!collapsible || updateOpen} id="input-update">
+              {optional && !collapsible && <Badge size="xs" variant="light" color="gray" mb={6}>{t.actionRequired.optional}</Badge>}
               <NeedsInputForm
                 needsInput={{ fieldKey: renew.fieldKey, reason: null, hint: renew.hint || (optional ? t.needsInputUpdateHint : '') }}
                 value={credentialValue}
@@ -363,7 +375,7 @@ export function OrderDetailClient({
                 busy={credentialBusy}
                 labels={{
                   // The toggle already names the optional update; a second heading would repeat it.
-                  title: collapsible ? '' : optional ? t.needsInputUpdateOptional(renew.label) : t.needsInputTitle,
+                  title: collapsible ? '' : optional ? t.needsInputUpdateOptional(renew.label) : t.actionRequired.tab,
                   label: renew.label ?? t.needsInputLabel,
                   note: t.needsInputNote,
                   submit: t.needsInputSubmit,
@@ -375,16 +387,16 @@ export function OrderDetailClient({
 
           <Paper withBorder radius="md" p="lg">
             <Stack gap="sm">
-              {order.orderId && (
-                <Anchor component={Link} href={`/orders?orderId=${encodeURIComponent(order.orderId)}`} size="sm">
-                  {t.orderRef(orderRef(order.orderId))}
-                </Anchor>
-              )}
               <Group justify="space-between" wrap="wrap" gap="sm">
                 <Title order={1} size="h2">{order.title}</Title>
-                <StatusBadge size="lg" tone={orderStateTone(displayState)}>
-                  {t.statusLabel[displayState]}
-                </StatusBadge>
+                <Group gap="sm" wrap="wrap">
+                  {shouldPoll && (
+                    <AutoRefreshToggle enabled={autoRefresh.enabled} onChange={autoRefresh.setEnabled} checking={autoRefresh.checking} label={t.autoRefresh} />
+                  )}
+                  <StatusBadge size="lg" tone={orderStateTone(displayState)}>
+                    {t.statusLabel[displayState]}
+                  </StatusBadge>
+                </Group>
               </Group>
 
               <Group gap="xs" wrap="wrap" align="center">
@@ -412,7 +424,7 @@ export function OrderDetailClient({
                   variant="light"
                   leftSection={<ShoppingCart size={12} aria-hidden />}
                 >
-                  {t.buyAgain}
+                  {t.reorder}
                 </Button>}
               </Group>
 
@@ -435,7 +447,7 @@ export function OrderDetailClient({
                   {order.reason === 'REFUND_CODE_CONSUMED' ? msgs.errors.refund_code_consumed : t.refundDeclinedNotice}
                 </Alert>
               )}
-              <OriginalRefund key={order.id} id={order.id} locale={locale} status={`${order.status}:${order.partialRefundedMinor}`} refresh={refreshOrder} />
+              <OriginalRefund key={order.id} id={order.id} locale={locale} status={`${order.status}:${order.partialRefundedMinor}`} refresh={async () => { await refreshOrder() }} />
 
               {order.reason && order.reason !== 'REFUND_CODE_CONSUMED' && (
                 order.reason === 'SUPPLIER_PRICE_CHANGED' ? (
@@ -456,25 +468,36 @@ export function OrderDetailClient({
 
               {(canCancel || canRefund) && (
                 <Stack gap="xs" pt="xs">
-                  {confirmAction ? (
+                  {confirmAction === 'refund' ? (
+                    <ItemRefundPicker
+                      options={refundOptions}
+                      failed={refundOptionsFailed}
+                      locale={locale}
+                      itemHints={revealed && detailState.deliveries ? detailState.deliveries.map(maskRefundItemHint) : undefined}
+                      busy={actionBusy}
+                      error={actionError}
+                      onRefund={items => handleConfirmOrderAction(items)}
+                      onBack={() => { setConfirmAction(null); setActionError(null) }}
+                    />
+                  ) : confirmAction ? (
                     <OrderActionConfirm
-                      warning={confirmAction === 'cancel' ? t.cancelOrderWarning : t.requestRefundWarning}
-                      confirmLabel={confirmAction === 'cancel' ? t.cancelOrderConfirm : t.requestRefundConfirm}
+                      warning={t.cancelOrderWarning}
+                      confirmLabel={t.cancelOrderConfirm}
                       keepLabel={msgs.region.back}
                       submittingLabel={t.submittingLabel}
                       busy={actionBusy}
-                      onConfirm={handleConfirmOrderAction}
+                      onConfirm={() => handleConfirmOrderAction()}
                       onCancel={() => setConfirmAction(null)}
                     />
                   ) : (
-                    <Group gap="xs" wrap="wrap">
+                    <Group gap="xs" wrap="wrap" justify="flex-end">
                       {canCancel && (
                         <Button variant="light" color="red" size="xs" onClick={() => setConfirmAction('cancel')}>
                           {t.cancelOrder}
                         </Button>
                       )}
                       {canRefund && (
-                        <Button variant="light" color="red" size="xs" onClick={() => setConfirmAction('refund')}>
+                        <Button variant="light" color="red" size="xs" onClick={() => void openRefund()}>
                           {t.requestRefund}
                         </Button>
                       )}
@@ -485,24 +508,21 @@ export function OrderDetailClient({
             </Stack>
           </Paper>
 
-          {detailState.deliveries !== null && <Paper withBorder radius="md" p="lg">
+          {/* Like misebako, the codes box appears only once something was delivered. */}
+          {detailState.deliveries?.length ? <Paper withBorder radius="md" p="lg">
             <Stack gap="md">
-              <Group gap="xs">
-                <KeyRound size={18} aria-hidden />
-                <Title order={2} size="h4">{t.deliveriesTitle}</Title>
+              <Group justify="space-between" wrap="wrap" gap="sm">
+                <Group gap="xs">
+                  <KeyRound size={18} aria-hidden />
+                  <Title order={2} size="h4">{t.deliveriesTitle}</Title>
+                </Group>
+                <Button size="xs" variant={revealed ? 'default' : 'filled'} aria-expanded={revealed}
+                  onClick={() => setRevealed(value => !value)}>
+                  {revealed ? t.hide : t.reveal}
+                </Button>
               </Group>
 
-              {detailState.deliveries.length === 0 ? (
-                <Text size="sm" c="dimmed">
-                  {t.deliveriesEmpty}
-                </Text>
-              ) : !revealed ? (
-                <Button onClick={() => setRevealed(true)} w="fit-content">
-                  {t.reveal}
-                </Button>
-              ) : (
-                <>
-                <Button size="xs" variant="default" w="fit-content" onClick={() => setRevealed(false)}>{t.hide}</Button>
+              {revealed && (
                 <DeliveryCodeList
                   items={detailState.deliveries}
                   copyLabel={t.copyCode}
@@ -511,11 +531,13 @@ export function OrderDetailClient({
                   copiedAllLabel={t.copiedAllCodes}
                   downloadLabel={t.downloadCodes}
                   downloadFileName={`item-${order.id.slice(0, 8)}-codes.txt`}
+                  refundedItems={order.refundedItems}
+                  refundedLabel={itemRefundCopy?.states.refunded}
+                  pendingLabel={itemRefundCopy?.states.refund_pending}
                 />
-                </>
               )}
             </Stack>
-          </Paper>}
+          </Paper> : null}
         </Stack>
       ) : (
         <Stack gap="md">

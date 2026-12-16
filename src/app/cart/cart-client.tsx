@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import {
   Alert,
   Anchor,
@@ -39,7 +39,6 @@ import { useBuyer } from '@/components/orders/buyer-provider'
 import { useCatalogClock } from '@/components/storefront/product-card'
 import { localizedNorenError, norenMessages } from '@/i18n'
 import { clearSavedPromo, readSavedPromo, savePromo } from '@/shared/promo-storage'
-import { readCartDraftEmail, saveCartDraftEmail } from '@/shared/cart-draft'
 import { rememberCartCheckout } from '@/shared/cart-checkout'
 import { cartSelection, currentCartQuote, fixedCartRow } from '@/shared/cart-selection'
 import {
@@ -73,7 +72,6 @@ export function CartClient({
   const itemMap = useMemo(() => new Map(catalog.items.map(i => [i.skuId, i])), [catalog.items])
 
   const [unchecked, setUnchecked] = useState<string[]>([])
-  const [email, setEmail] = useState('')
   const [promoCodeInput, setPromoCodeInput] = useState('')
   const [referralCode, setReferralCode] = useState(initialReferralCode ?? '')
   const [confirmRemoveQuoteId, setConfirmRemoveQuoteId] = useState<string | null>(null)
@@ -83,21 +81,12 @@ export function CartClient({
   const [lastRemoved, setLastRemoved] = useState<{ skuId: string; title: string; quantity: number } | null>(null)
 
   const { session: buyerSession } = useBuyer()
-  const emailTouchedRef = useRef(false)
-  useEffect(() => {
-    if (buyerSession?.email && !emailTouchedRef.current && !email) {
-      setEmail(buyerSession.email)
-    }
-  }, [buyerSession?.email])
+  // The hosted payment page asks guests for their email; a signed-in buyer's is passed along.
+  const email = buyerSession?.email ?? ''
 
   useEffect(() => {
     const saved = readSavedPromo()
     if (saved) setPromoCodeInput(prev => prev || saved)
-    const savedEmail = readCartDraftEmail()
-    if (savedEmail) {
-      emailTouchedRef.current = true
-      setEmail(savedEmail)
-    }
   }, [])
 
   // Back from the hosted checkout page can restore this page from the
@@ -446,22 +435,6 @@ export function CartClient({
                   savePromo(val)
                   setError(null)
                 }}
-              />
-
-              <TextInput
-                type="email"
-                label={prodT.optionalEmailLabel}
-                description={prodT.optionalEmailHint}
-                placeholder={norenMessages[locale].orders.emailPlaceholder}
-                value={email}
-                onChange={e => {
-                  const val = e.currentTarget.value
-                  emailTouchedRef.current = true
-                  setEmail(val)
-                  saveCartDraftEmail(val)
-                }}
-                maxLength={254}
-                disabled={busy}
               />
 
               {catalog.store.affiliateEnabled && (
