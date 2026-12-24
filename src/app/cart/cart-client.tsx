@@ -306,7 +306,6 @@ export function CartClient({
                     </Text>
                   </Stack>
                   <Group gap="xs">
-                    <Text size="sm" c="dimmed">{norenMessages[locale].orders.quantityText(1)}</Text>
                     {catalogItem && (
                       <Anchor component={Link} size="sm" href={replaceHref}>
                         {t.reQuote}
@@ -462,8 +461,8 @@ export function CartClient({
                 total={effectiveTotalMinor}
                 currency={baseCurrency}
                 reviewed={false}
-                discount={promoPreviewState.value
-                  ? { code: promoPreviewState.value.promoCode, savings: BigInt(promoPreviewState.value.discountMinor) }
+                discounts={promoPreviewState.value
+                  ? [{ kind: 'promo', code: promoPreviewState.value.promoCode, savings: BigInt(promoPreviewState.value.discountMinor) }]
                   : undefined}
               />}
 

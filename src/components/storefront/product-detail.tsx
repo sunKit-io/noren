@@ -37,6 +37,7 @@ import {
   productUrl,
   quantityLimit,
   splitVariantOptionsAndModes,
+  stockBadgeState,
 } from '@/shared/catalog'
 import { StockBadge } from './product-card'
 import { ProductGallery } from './product-gallery'
@@ -68,6 +69,8 @@ export function ProductDetails({
 
   const configurable = isConfigurableItem(activeItem)
   const delivery = deliveryKind(activeItem)
+  // The delivery note already says manual or backorder, and a plain "In Stock" adds nothing; keep counts, sold out, and expired prices.
+  const badgeState = stockBadgeState(activeItem, nowMs)
   const stale = activeItem.priceUnavailable || (nowMs !== null && isOfferStale(activeItem, nowMs))
   const available = !stale && isAvailableForOrder(activeItem)
   const purchaseReady = hydrated && available
@@ -98,7 +101,7 @@ export function ProductDetails({
   const cartCap = Math.max(1, Math.min(CART_MAX_QTY, maxQty))
   const cartRemaining = Math.max(0, cartCap - inCartCount)
   const qtyHint = hydrated && inCartCount > 0
-    ? (cartRemaining > 0 ? prodT.cartRemaining(cartRemaining, inCartCount) : prodT.cartLimitReached(inCartCount))
+    ? (cartRemaining > 0 ? prodT.inCart(inCartCount) : prodT.cartLimitReached(inCartCount))
     : undefined
 
   function handleAddToCart() {
@@ -149,7 +152,7 @@ export function ProductDetails({
             initialImageId={initialImageId}
           />
         }
-        stockBadge={<StockBadge item={activeItem} locale={locale} nowMs={nowMs} />}
+        stockBadge={badgeState === 'manual' || badgeState === 'backorder' || badgeState === 'inStock' ? undefined : <StockBadge item={activeItem} locale={locale} nowMs={nowMs} />}
         title={title}
         description={activeItem.description}
         selectors={(

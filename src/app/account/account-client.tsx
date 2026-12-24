@@ -7,7 +7,6 @@ import {
   Alert,
   Badge,
   Button,
-  Divider,
   EmptyState,
   Flex,
   Group,
@@ -267,9 +266,7 @@ export function AccountClient({
 
           {session.walletAvailableMinor !== null && (
             <WalletBalanceCard currency={session.currency} available={session.walletAvailableMinor} locale={locale}
-              labels={{ balance: t.walletBalanceLabel, available: t.walletBalanceLabel, held: '' }}>
-              <Text size="xs" c="dimmed">{t.walletManageHint}</Text>
-            </WalletBalanceCard>
+              labels={{ balance: t.walletBalanceLabel, available: t.walletBalanceLabel, held: '' }} />
           )}
 
           <AccountProfileCard
@@ -298,23 +295,13 @@ export function AccountClient({
             onVerify={() => setVerifyEmailPurpose('notifications')}
           />
 
-          <Group gap="sm" mt="xs">
-            <Text size="xs" fw={600} tt="uppercase" c="dimmed" style={{ letterSpacing: '0.06em' }}>
-              {t.securitySection}
-            </Text>
-            <Divider flex={1} />
-          </Group>
-
           <Paper withBorder radius="md" p={{ base: 'md', sm: 'lg' }}>
             <Stack gap="md">
               <Group justify="space-between" align="flex-start" wrap="wrap" gap="xs">
-                <Stack gap={2}>
-                  <Group gap="xs">
-                    <Title order={2} size="h4">{t.sessionsTitle}</Title>
-                    <Badge variant="light" color="gray" size="sm">{session.sessions.length}</Badge>
-                  </Group>
-                  <Text size="xs" c="dimmed">{t.sessionsSubtitle}</Text>
-                </Stack>
+                <Group gap="xs">
+                  <Title order={2} size="h4">{t.sessionsTitle}</Title>
+                  <Badge variant="light" color="gray" size="sm">{session.sessions.length}</Badge>
+                </Group>
                 <Group gap="xs">
                   {session.sessions.length > 1 && (
                     confirmRevokeOthers ? (
@@ -370,16 +357,10 @@ export function AccountClient({
                             <Laptop size={18} aria-hidden />
                           </ThemeIcon>
                           <Stack gap={3} miw={0}>
-                            <Group gap={6} wrap="wrap">
-                              <Text size="sm" fw={600}>
-                                {t.otherDevice}
-                              </Text>
-                              {item.current && (
-                                <Badge size="xs" color="teal" variant="light">
-                                  {t.currentDevice}
-                                </Badge>
-                              )}
-                            </Group>
+                            {/* Only the current browser needs naming; every other row is just a session. */}
+                            <Text size="sm" fw={600}>
+                              {item.current ? t.currentDevice : t.otherDevice}
+                            </Text>
                             <Flex columnGap="xs" rowGap={2} wrap="wrap">
                               <Text size="xs" c="dimmed">{t.signedInAt}: {formatDate(item.createdAt)}</Text>
                               <Text size="xs" c="dimmed">{t.expiresAt}: {formatDate(item.expiresAt)}</Text>
@@ -544,10 +525,7 @@ function BuyerNotifications({ session, locale, disabled, onVerify }: {
 
   return (
     <Stack component="section" gap="md" aria-labelledby="buyer-notifications">
-      <Stack gap={2}>
-        <Title id="buyer-notifications" order={2} size="h4">{labels.title}</Title>
-        <Text size="sm" c="dimmed">{labels.subtitle}</Text>
-      </Stack>
+      <Title id="buyer-notifications" order={2} size="h4">{labels.title}</Title>
       {session.mailboxVerified && !settings ? (
         failed ? (
           <Alert role="alert" color="red">

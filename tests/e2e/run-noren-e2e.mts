@@ -244,7 +244,7 @@ async function checkCartCheckout(browser: Browser) {
     await page.waitForURL(url => url.pathname === '/products/studio-pass')
     assert.ok(cartCheckoutId)
     assert.deepEqual(requests[1].items, [{ skuId: 'studio-pass', quantity: 1 }])
-    await page.getByText('(1 already in your cart)').waitFor()
+    await page.getByText('1 in cart', { exact: true }).waitFor()
     await page.getByRole('button', { name: 'Add to Cart' }).click()
     await page.getByText('Added to Cart', { exact: true }).waitFor()
     await page.goto(`${NOREN}/orders?grant=test-unrelated-sign-in`)

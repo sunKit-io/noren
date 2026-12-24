@@ -385,7 +385,7 @@ export function OrderDetailClient({
             </Collapse>
           )}
 
-          <Paper withBorder radius="md" p="lg">
+          <Paper withBorder radius="md" p={{ base: 'md', sm: 'lg' }}>
             <Stack gap="sm">
               <Group justify="space-between" wrap="wrap" gap="sm">
                 <Title order={1} size="h2">{order.title}</Title>
@@ -509,7 +509,7 @@ export function OrderDetailClient({
           </Paper>
 
           {/* Like misebako, the codes box appears only once something was delivered. */}
-          {detailState.deliveries?.length ? <Paper withBorder radius="md" p="lg">
+          {detailState.deliveries?.length ? <Paper withBorder radius="md" p={{ base: 'md', sm: 'lg' }}>
             <Stack gap="md">
               <Group justify="space-between" wrap="wrap" gap="sm">
                 <Group gap="xs">

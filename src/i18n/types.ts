@@ -30,7 +30,6 @@ export interface NorenMessages {
   }
   account: {
     title: string
-    securitySection: string
     signInTitle: string
     welcome: (store: string) => string
     signInSubtitle: string
@@ -38,9 +37,7 @@ export interface NorenMessages {
     mainAccountLinked: string
     guestOnlyBadge: string
     walletBalanceLabel: string
-    walletManageHint: string
     sessionsTitle: string
-    sessionsSubtitle: string
     staySignedIn: {
       title: string
       description: string

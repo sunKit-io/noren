@@ -5,6 +5,7 @@ import type { TextProps } from '@mantine/core'
 import {
   CheckoutAmounts,
   QuoteSummaryCard,
+  type CheckoutAmountsDiscount,
   type CheckoutAmountsRate,
 } from '@misebako/ui/checkout-amounts'
 import { OfferPrice } from '@misebako/ui/offer-price'
@@ -62,13 +63,14 @@ export function NorenCheckoutAmounts({
   currency,
   reviewed,
   calculator = false,
-  discount,
+  discounts,
 }: {
   total: bigint | null
   currency: string
   reviewed: boolean
   calculator?: boolean
-  discount?: { code: string; savings: bigint }
+  /** Every discount applied to the total, one row each. */
+  discounts?: readonly CheckoutAmountsDiscount[]
 }) {
   const { locale, activeRate } = useDisplayPrices()
   const rate: CheckoutAmountsRate | null = activeRate
@@ -83,7 +85,7 @@ export function NorenCheckoutAmounts({
       reviewed={reviewed}
       calculator={calculator}
       rate={rate}
-      discount={discount}
+      discounts={discounts}
     />
   )
 }
@@ -96,7 +98,7 @@ export function NorenQuoteSummaryCard({
   expiryText,
   total,
   currency,
-  discount,
+  discounts,
 }: {
   backorder?: boolean
   cartLabel?: string | null
@@ -105,7 +107,8 @@ export function NorenQuoteSummaryCard({
   expiryText: string
   total: bigint
   currency: string
-  discount?: { code: string; savings: bigint }
+  /** Every discount applied to the total, one row each. */
+  discounts?: readonly CheckoutAmountsDiscount[]
 }) {
   const { locale, activeRate } = useDisplayPrices()
   const rate: CheckoutAmountsRate | null = activeRate
@@ -125,7 +128,7 @@ export function NorenQuoteSummaryCard({
         locale,
         reviewed: true,
         rate,
-        discount,
+        discounts,
       }}
     />
   )

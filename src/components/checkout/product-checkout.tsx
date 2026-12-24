@@ -140,8 +140,8 @@ export function ProductCheckout({
   const promoHasError = Boolean(promoCodeInput.trim() && promoPreview.errorCode)
   const promoVerified = Boolean(promoCodeInput.trim() && promoPreview.value?.promoCode)
   const blockedByPromo = Boolean(promoCodeInput.trim() && (promoPreview.loading || promoPreview.errorCode))
-  const discount = promoPreview.value
-    ? { code: promoPreview.value.promoCode, savings: BigInt(promoPreview.value.discountMinor) }
+  const discounts = promoPreview.value
+    ? [{ kind: 'promo' as const, code: promoPreview.value.promoCode, savings: BigInt(promoPreview.value.discountMinor) }]
     : undefined
   const fixedTotal = promoPreview.value
     ? BigInt(promoPreview.value.totalMinor)
@@ -437,7 +437,7 @@ export function ProductCheckout({
               <Text size="sm" style={{ overflowWrap: 'anywhere', whiteSpace: 'pre-line' }}>{quote.eligibilitySummary}</Text>
             </Stack>
           )}
-          <NorenCheckoutAmounts total={quoteTotal} currency={quote.currency} reviewed discount={discount} />
+          <NorenCheckoutAmounts total={quoteTotal} currency={quote.currency} reviewed discounts={discounts} />
           <PriceHold expiresAt={quote.expiresAt} />
         </Stack>
       ) : !configurable && fixedTotal !== null ? (
@@ -448,7 +448,7 @@ export function ProductCheckout({
               <OfferPriceText minor={unitMinor} size="sm" fw={600} align="flex-end" />
             </Group>
           )}
-          <NorenCheckoutAmounts total={fixedTotal} currency={baseCurrency} reviewed={false} calculator discount={discount} />
+          <NorenCheckoutAmounts total={fixedTotal} currency={baseCurrency} reviewed={false} calculator discounts={discounts} />
         </Stack>
       ) : (
         <Stack gap={4}>

@@ -69,7 +69,7 @@ export function ProductCards({
           image={itemImages(item)[0]}
           priority={index < 3}
           headingOrder={headingOrder}
-          stock={<StockBadge item={item} locale={locale} nowMs={nowMs} />}
+          stock={stockBadgeState(item, nowMs) !== 'inStock' && <StockBadge item={item} locale={locale} nowMs={nowMs} />}
           price={
             <ProductCardPrice
               reference={item.retailUnitMinor !== null && activeRate
